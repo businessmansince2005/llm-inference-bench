@@ -62,6 +62,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
         vram = f"{r['peak_vram_mb']:.0f} MB" if r.get("peak_vram_mb") else "—"
         ram = f"{r['peak_ram_mb']:.0f} MB" if r.get("peak_ram_mb") else "—"
         kv = f"{r.get('kv_cache_mb', 0):.0f}" if r.get("kv_cache_mb") else "—"
+        stall = f"{r['gpu_stall_pct']}%" if r.get("gpu_stall_pct") is not None else "—"
         rows += (
             f'<tr data-backend="{r["backend"]}" '
             f'data-hardware="{r.get("hardware", "")}" '
@@ -77,7 +78,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             f"<td>{r['tpot_ms']} ms</td>"
             f"<td>{r['per_seq_tok_per_sec']} tok/s</td>"
             f"<td>{r['system_throughput_tok_per_sec']} tok/s</td>"
-            f"<td>{r['gpu_stall_pct']}%</td>"
+            f"<td>{stall}</td>"
             f"<td>{vram}</td>"
             f"<td>{ram}</td>"
             f"<td>{kv}</td>"

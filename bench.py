@@ -118,9 +118,9 @@ def main() -> int:
     print()
 
     if args.warmup and backend_name != "dry-run":
-        print("[info] Warming up model...")
+        print("[info] Running mandatory warmup (max_tokens=16)...")
         try:
-            backend.warmup(input_len=args.input_len, output_len=args.output_len)
+            backend.warmup(input_len=args.input_len, output_len=16)
             print("[info] Warmup complete.")
         except Exception as exc:
             print(f"[warn] Warmup failed: {exc}")
@@ -141,7 +141,7 @@ def main() -> int:
                 f"TTFT={result.ttft_ms:.1f}ms TPOT={result.tpot_ms:.1f}ms "
                 f"PerSeq={result.per_seq_tok_per_sec:.1f}tok/s "
                 f"System={result.system_throughput_tok_per_sec:.1f}tok/s "
-                f"Stall={result.gpu_stall_pct:.1f}%"
+                f"Stall={result.gpu_stall_pct if result.gpu_stall_pct is not None else 'N/A'}%"
             )
         except Exception as exc:
             print(f"FAILED: {exc}")

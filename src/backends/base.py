@@ -23,7 +23,7 @@ class BenchmarkResult:
     tpot_ms: float
     per_seq_tok_per_sec: float
     system_throughput_tok_per_sec: float
-    gpu_stall_pct: float
+    gpu_stall_pct: float | None
     peak_vram_mb: float | None
     peak_ram_mb: float | None
     kv_cache_mb: float | None
@@ -44,7 +44,9 @@ class BenchmarkResult:
             "system_throughput_tok_per_sec": round(
                 self.system_throughput_tok_per_sec, 2
             ),
-            "gpu_stall_pct": round(self.gpu_stall_pct, 2),
+            "gpu_stall_pct": round(self.gpu_stall_pct, 2)
+            if self.gpu_stall_pct is not None
+            else None,
             "peak_vram_mb": round(self.peak_vram_mb, 2)
             if self.peak_vram_mb is not None
             else None,
