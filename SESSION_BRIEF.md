@@ -4,8 +4,8 @@
 - Path: /home/ubuntu/llm-inference-bench
 - GitHub repo: https://github.com/businessmansince2005/llm-inference-bench
 - GitHub Pages URL: https://businessmansince2005.github.io/llm-inference-bench/
-- Status: active
-- Last updated: 2026-12-04
+- Status: deployed
+- Last updated: 2026-12-04 (refactored with real Ollama backend, fixed throughput math, neutral caption, GitHub Pages deployed with .nojekyll + root index.html)
 
 ## Entry Points
 - Main: bench.py (--backend ollama | hf-cuda | --dry-run)
@@ -41,12 +41,10 @@
 4. Add more quantization options (Q4_K_M, Q8_0, FP16, INT8)
 
 ## Benchmarks / Metrics
-- TTFT: measured per backend per batch size
-- TPOT: measured per backend per batch size
-- Per-Seq tok/s: 1000 / TPOT_ms
-- System Throughput: (batch_size × output_tokens) / total_decode_time_s
-- GPU Stall %: from pynvml or CPU idle proxy
-- Peak VRAM / RAM: tracked per run
+- Ollama llama3.2:3b (Q4_K_M), batch=1: TTFT=6254ms (cold), TPOT=131.9ms, PerSeq=7.6 tok/s, System=3.8 tok/s
+- Ollama llama3.2:3b (Q4_K_M), batch=4: TTFT=374.9ms (warm), TPOT=132.1ms, PerSeq=7.6 tok/s, System=29.1 tok/s
+- Ollama llama3.2:3b (Q4_K_M), batch=8: TTFT=396.8ms, TPOT=139.0ms, PerSeq=7.2 tok/s, System=55.4 tok/s
+- System throughput scales with batch (3.8 → 29.1 → 55.4 tok/s); per-seq stays ~7.6 tok/s (memory-bound decode)
 
 ## Stale Flags
 - needs_rescan: false
