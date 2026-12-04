@@ -1,0 +1,8 @@
+requests==2.31.0
+pyyaml==6.0.1
+psutil==5.9.8
+
+# HF-CUDA backend (install on GPU machines / Colab):
+# torch==2.4.0
+# transformers==4.42.0
+# pynvml==11.5.0
