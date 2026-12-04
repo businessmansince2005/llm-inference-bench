@@ -292,9 +292,6 @@
                     <th>TTFT (ms)</th><th>TPOT (ms)</th><th>TTFT P50/P95/P99</th>
                     <th>TPOT P50/P95/P99</th><th>Per-Seq tok/s</th>
                     <th>System tok/s</th>
-                    <th class="gpu-col">GPU Stall %</th>
-                    <th class="gpu-col">Peak VRAM</th>
-                    <th class="gpu-col">KV Cache MB</th>
                     <th class="cpu-col">CPU Util %</th>
                     <th class="cpu-col">Prompt Eval tok/s</th>
                     <th class="cpu-col">Decode tok/s</th>
@@ -302,7 +299,7 @@
                 </tr>
             </thead>
             <tbody>
-                <tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>1</td><td>2048</td><td>256</td><td>4784.59 ms</td><td>135.3 ms</td><td>384.85 / 17988.09 / 21508.07</td><td>136.73 / 138.71 / 139.01</td><td>37.1 tok/s</td><td>37.1 tok/s</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='cpu-col'>1.5%</td><td class='cpu-col'>428.0 tok/s</td><td class='cpu-col'>37.1 tok/s</td><td>2555 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>1</td><td>512</td><td>256</td><td>955.31 ms</td><td>128.3 ms</td><td>374.86 / 3567.67 / 5643.61</td><td>127.96 / 132.71 / 133.58</td><td>43.38 tok/s</td><td>43.38 tok/s</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='cpu-col'>1.5%</td><td class='cpu-col'>536.0 tok/s</td><td class='cpu-col'>43.4 tok/s</td><td>2485 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>4</td><td>512</td><td>256</td><td>372.31 ms</td><td>130.57 ms</td><td>372.22 / 374.01 / 374.33</td><td>128.53 / 140.87 / 142.96</td><td>10.66 tok/s</td><td>42.62 tok/s</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='cpu-col'>1.5%</td><td class='cpu-col'>1375.2 tok/s</td><td class='cpu-col'>10.7 tok/s</td><td>2500 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>8</td><td>512</td><td>256</td><td>798.09 ms</td><td>131.68 ms</td><td>377.76 / 2690.65 / 4197.85</td><td>131.08 / 135.86 / 137.35</td><td>5.28 tok/s</td><td>42.26 tok/s</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='cpu-col'>3.0%</td><td class='cpu-col'>641.5 tok/s</td><td class='cpu-col'>5.3 tok/s</td><td>2517 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>1</td><td>512</td><td>256</td><td>2303.75 ms</td><td>129.0 ms</td><td>374.21 / 5586.68 / 6050.01</td><td>128.24 / 133.42 / 133.88</td><td>43.14 tok/s</td><td>43.14 tok/s</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='gpu-col'>—</td><td class='cpu-col'>1.0%</td><td class='cpu-col'>222.2 tok/s</td><td class='cpu-col'>43.1 tok/s</td><td>2477 MB</td></tr>
+                <tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>1</td><td>512</td><td>256</td><td>955.31 ms</td><td>128.3 ms</td><td>374.86 / 3567.67 / 5643.61</td><td>127.96 / 132.71 / 133.58</td><td>7.79 tok/s</td><td>7.79 tok/s</td><td>—</td><td>—</td><td>—</td><td>87.9%</td><td>536.0 tok/s</td><td>7.8 tok/s</td><td>2485 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>4</td><td>512</td><td>256</td><td>372.31 ms</td><td>130.57 ms</td><td>372.22 / 374.01 / 374.33</td><td>128.53 / 140.87 / 142.96</td><td>7.66 tok/s</td><td>30.63 tok/s</td><td>—</td><td>—</td><td>—</td><td>87.9%</td><td>1375.2 tok/s</td><td>7.7 tok/s</td><td>2500 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>8</td><td>512</td><td>256</td><td>798.09 ms</td><td>131.68 ms</td><td>377.76 / 2690.65 / 4197.85</td><td>131.08 / 135.86 / 137.35</td><td>7.59 tok/s</td><td>60.75 tok/s</td><td>—</td><td>—</td><td>—</td><td>87.9%</td><td>641.5 tok/s</td><td>7.6 tok/s</td><td>2517 MB</td></tr><tr data-backend="ollama" data-hardware="Linux aarch64 CPU/RAM" data-quant="Q4_K_M" data-has-gpu="false"><td>ollama</td><td>llama3.2:3b</td><td>Q4_K_M</td><td>Linux aarch64 CPU/RAM</td><td>1</td><td>2048</td><td>256</td><td>4784.59 ms</td><td>135.3 ms</td><td>384.85 / 17988.09 / 21508.07</td><td>136.73 / 138.71 / 139.01</td><td>7.39 tok/s</td><td>7.39 tok/s</td><td>—</td><td>—</td><td>—</td><td>87.9%</td><td>428.0 tok/s</td><td>7.4 tok/s</td><td>2555 MB</td></tr>
             </tbody>
         </table>
     </div>
@@ -332,12 +329,12 @@
             <p>Mean inter-token latency across all output tokens. Measures decode latency (memory-bandwidth-bound).</p>
 
             <h3>Per-Seq tok/s</h3>
-            <div class="formula">output_tokens / decode_duration_sec</div>
-            <p>Throughput for ONE sequence decoding. Drops as KV-cache grows (memory-bound).</p>
+            <div class="formula">1000.0 / TPOT_ms</div>
+            <p>Throughput for ONE sequence decoding, computed directly from TPOT.</p>
 
             <h3>System tok/s</h3>
-            <div class="formula">(batch_size × output_tokens) / decode_duration_sec</div>
-            <p>Total system throughput using the <strong>same decode window</strong>. At Batch = 1, System tok/s === Per-Seq tok/s.</p>
+            <div class="formula">Per-Seq tok/s × batch_size</div>
+            <p>Total system throughput. At Batch = 1, System tok/s === Per-Seq tok/s.</p>
 
             <h3>Percentiles (P50 / P95 / P99)</h3>
             <p>Computed across N=10 iterations per batch size. Shows tail latency behavior for production serving.</p>
@@ -346,7 +343,7 @@
             <p>2 discarded warmup requests (max_tokens=16) are sent before timing begins. Cold model weight loading from disk does not inflate Batch-1 TTFT.</p>
 
             <h3>CPU-Only Metrics</h3>
-            <p>On CPU-only hosts (no GPU detected), GPU Stall %, Peak VRAM, and KV Cache columns are hidden. Real Linux metrics are shown instead: Peak RSS MB, CPU Util %, Prompt Eval tok/s, Decode tok/s.</p>
+            <p>On CPU-only hosts (no GPU detected), GPU Stall %, Peak VRAM, and KV Cache columns are hidden entirely. Real Linux metrics are shown instead: Peak RSS MB, CPU Util %, Prompt Eval tok/s, Decode tok/s.</p>
         </div>
     </details>
 
@@ -363,20 +360,8 @@
         if (ciMode) {
             ciNotice.classList.add('show');
         } else {
-            // Hide dry-run rows by default
             const rows = document.querySelectorAll('#resultsTable tbody tr[data-backend="dry-run"]');
             rows.forEach(row => { row.style.display = 'none'; });
-        }
-
-        // Dynamic column hiding: hide GPU columns on CPU-only hardware
-        const hasGpu = false;
-        const gpuCols = document.querySelectorAll('.gpu-col');
-        const cpuCols = document.querySelectorAll('.cpu-col');
-
-        if (!hasGpu) {
-            gpuCols.forEach(col => { col.style.display = 'none'; });
-        } else {
-            cpuCols.forEach(col => { col.style.display = 'none'; });
         }
 
         // Table filtering
@@ -389,7 +374,6 @@
             const b = backendFilter.value;
             const h = hardwareFilter.value;
             const q = quantFilter.value;
-
             rows.forEach(row => {
                 const show =
                     (!b || row.dataset.backend === b) &&
@@ -407,7 +391,7 @@
         const latencyCtx = document.getElementById('chartLatency').getContext('2d');
         new Chart(latencyCtx, {
             type: 'line',
-            data: { datasets: [{"label": "ollama \u2014 TTFT (Prefill)", "data": [{"x": 1, "y": 955.31}, {"x": 1, "y": 2303.75}, {"x": 1, "y": 4784.59}, {"x": 4, "y": 372.31}, {"x": 8, "y": 798.09}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa33", "borderWidth": 2, "pointRadius": 4, "tension": 0.4, "showLine": true}, {"label": "ollama \u2014 TPOT (Decode)", "data": [{"x": 1, "y": 128.3}, {"x": 1, "y": 129.0}, {"x": 1, "y": 135.3}, {"x": 4, "y": 130.57}, {"x": 8, "y": 131.68}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa33", "borderWidth": 2, "pointRadius": 4, "borderDash": [6, 4], "tension": 0.4, "showLine": true}] },
+            data: { datasets: [{"label": "ollama \u2014 TTFT (Prefill)", "data": [{"x": 1, "y": 955.31}, {"x": 1, "y": 4784.59}, {"x": 4, "y": 372.31}, {"x": 8, "y": 798.09}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa33", "borderWidth": 2, "pointRadius": 4, "tension": 0.4, "showLine": true}, {"label": "ollama \u2014 TPOT (Decode)", "data": [{"x": 1, "y": 128.3}, {"x": 1, "y": 135.3}, {"x": 4, "y": 130.57}, {"x": 8, "y": 131.68}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa33", "borderWidth": 2, "pointRadius": 4, "borderDash": [6, 4], "tension": 0.4, "showLine": true}] },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
@@ -436,7 +420,7 @@
         const throughputCtx = document.getElementById('chartThroughput').getContext('2d');
         new Chart(throughputCtx, {
             type: 'line',
-            data: { datasets: [{"label": "ollama \u2014 Per-Seq tok/s", "data": [{"x": 1, "y": 43.38}, {"x": 1, "y": 43.14}, {"x": 1, "y": 37.1}, {"x": 4, "y": 10.66}, {"x": 8, "y": 5.28}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa33", "borderWidth": 2, "pointRadius": 4, "tension": 0.4}, {"label": "ollama \u2014 System tok/s", "data": [{"x": 1, "y": 43.38}, {"x": 1, "y": 43.14}, {"x": 1, "y": 37.1}, {"x": 4, "y": 42.62}, {"x": 8, "y": 42.26}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa66", "borderWidth": 2, "pointRadius": 4, "borderDash": [6, 4], "tension": 0.4}] },
+            data: { datasets: [{"label": "ollama \u2014 Per-Seq tok/s", "data": [{"x": 1, "y": 7.79}, {"x": 1, "y": 7.39}, {"x": 4, "y": 7.66}, {"x": 8, "y": 7.59}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa33", "borderWidth": 2, "pointRadius": 4, "tension": 0.4}, {"label": "ollama \u2014 System tok/s", "data": [{"x": 1, "y": 7.79}, {"x": 1, "y": 7.39}, {"x": 4, "y": 30.63}, {"x": 8, "y": 60.75}], "borderColor": "#00d4aa", "backgroundColor": "#00d4aa66", "borderWidth": 2, "pointRadius": 4, "borderDash": [6, 4], "tension": 0.4}] },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,

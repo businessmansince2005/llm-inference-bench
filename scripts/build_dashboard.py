@@ -2,7 +2,8 @@
 
 Features:
 - Filters out dry-run results by default (show with ?ci=1 query flag)
-- Dynamically hides GPU columns on CPU-only hardware
+- Deduplicates results by (backend, hardware, batch_size, input_len, output_len)
+- Hides GPU columns entirely on CPU-only hardware (no "—" placeholder columns)
 - Shows CPU metrics: Peak RSS MB, CPU Util %, Prompt Eval tok/s, Decode tok/s
 - Displays P50/P95/P99 for TTFT and TPOT
 - Collapsible Methodology & Telemetry Formulas drawer
@@ -26,6 +27,24 @@ def _has_gpu(hardware: str) -> bool:
     hw = hardware.lower()
     gpu_keywords = ["nvidia", "amd", "gpu", "tesla", "quadro", "rtx", "gtx", "a100", "t4"]
     return any(k in hw for k in gpu_keywords)
+
+
+def _deduplicate(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate by (backend, hardware, batch_size, input_len, output_len),
+    keeping the latest entry by timestamp."""
+    seen: dict[tuple, dict[str, Any]] = {}
+    for r in results:
+        key = (
+            r.get("backend", ""),
+            r.get("hardware", ""),
+            r.get("batch_size", 0),
+            r.get("input_len", 0),
+            r.get("output_len", 0),
+        )
+        ts = r.get("timestamp", 0)
+        if key not in seen or ts > seen[key].get("timestamp", 0):
+            seen[key] = r
+    return list(seen.values())
 
 
 def build_dashboard(input_dir: Path, output_dir: Path) -> None:
@@ -52,22 +71,22 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
                 "input_len": 512,
                 "output_len": 256,
                 "ttft_ms": 400.0,
-                "tpot_ms": 130.0,
+                "tpot_ms": 128.0,
                 "ttft_p50_ms": 390.0,
                 "ttft_p95_ms": 410.0,
                 "ttft_p99_ms": 420.0,
-                "tpot_p50_ms": 128.0,
+                "tpot_p50_ms": 125.0,
                 "tpot_p95_ms": 135.0,
                 "tpot_p99_ms": 140.0,
-                "per_seq_tok_per_sec": 7.7,
-                "system_throughput_tok_per_sec": 7.7,
+                "per_seq_tok_per_sec": 7.8,
+                "system_throughput_tok_per_sec": 7.8,
                 "gpu_stall_pct": None,
                 "peak_vram_mb": None,
                 "peak_ram_mb": 2500.0,
                 "kv_cache_mb": None,
-                "cpu_util_pct": 45.0,
+                "cpu_util_pct": 85.0,
                 "prompt_eval_tok_per_sec": 1.3,
-                "decode_tok_per_sec": 7.7,
+                "decode_tok_per_sec": 7.8,
                 "ollama_num_parallel": None,
                 "vcpu_count": 4,
                 "ram_gb": 24.0,
@@ -75,12 +94,12 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             }
         ]
 
+    # Deduplicate by (backend, hardware, batch_size, input_len, output_len)
+    results = _deduplicate(results)
+
     # Separate dry-run from real results
     dry_run_results = [r for r in results if r.get("backend") == "dry-run"]
     real_results = [r for r in results if r.get("backend") != "dry-run"]
-
-    # Determine if CI mode is requested via URL (handled in JS)
-    # For static HTML, we default to hiding dry-run; JS checks ?ci=1
     display_results = real_results
 
     # Group results by backend (sorted by batch_size, then input_len)
@@ -97,19 +116,20 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
     rows = ""
     for r in display_results:
         is_gpu = _has_gpu(r.get("hardware", ""))
+
         if is_gpu:
             stall = f"{r['gpu_stall_pct']}%" if r.get("gpu_stall_pct") is not None else "—"
             vram = f"{r['peak_vram_mb']:.0f} MB" if r.get("peak_vram_mb") else "—"
-            ram = f"{r['peak_ram_mb']:.0f} MB" if r.get("peak_ram_mb") else "—"
             kv = f"{r.get('kv_cache_mb', 0):.0f}" if r.get("kv_cache_mb") else "—"
             cpu_util = "—"
             prompt_eval = "—"
             decode_tok = "—"
+            ram = f"{r['peak_ram_mb']:.0f} MB" if r.get("peak_ram_mb") else "—"
         else:
             stall = "—"
             vram = "—"
-            ram = f"{r['peak_ram_mb']:.0f} MB" if r.get("peak_ram_mb") else "—"
             kv = "—"
+            ram = f"{r['peak_ram_mb']:.0f} MB" if r.get("peak_ram_mb") else "—"
             cpu_util = f"{r['cpu_util_pct']}%" if r.get("cpu_util_pct") is not None else "—"
             prompt_eval = (
                 f"{r['prompt_eval_tok_per_sec']:.1f} tok/s"
@@ -140,27 +160,36 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             f"<td>{r['tpot_p50_ms']} / {r['tpot_p95_ms']} / {r['tpot_p99_ms']}</td>"
             f"<td>{r['per_seq_tok_per_sec']} tok/s</td>"
             f"<td>{r['system_throughput_tok_per_sec']} tok/s</td>"
-            f"<td class='gpu-col'>{stall}</td>"
-            f"<td class='gpu-col'>{vram}</td>"
-            f"<td class='gpu-col'>{kv}</td>"
-            f"<td class='cpu-col'>{cpu_util}</td>"
-            f"<td class='cpu-col'>{prompt_eval}</td>"
-            f"<td class='cpu-col'>{decode_tok}</td>"
-            f"<td>{ram}</td>"
-            f"</tr>"
         )
+
+        if is_gpu:
+            rows += (
+                f"<td>{stall}</td>"
+                f"<td>{vram}</td>"
+                f"<td>{kv}</td>"
+                f"<td>—</td>"
+                f"<td>—</td>"
+                f"<td>—</td>"
+            )
+        else:
+            rows += (
+                f"<td>—</td>"
+                f"<td>—</td>"
+                f"<td>—</td>"
+                f"<td>{cpu_util}</td>"
+                f"<td>{prompt_eval}</td>"
+                f"<td>{decode_tok}</td>"
+            )
+
+        rows += f"<td>{ram}</td></tr>"
 
     # --- Filter options ---
     backends_sorted = sorted(by_backend.keys())
     hardwares = sorted({r.get("hardware", "") for r in display_results if r.get("hardware")})
     quants = sorted({r.get("quantization", "") for r in display_results if r.get("quantization")})
 
-    backend_options = "".join(
-        f'<option value="{b}">{b}</option>' for b in backends_sorted
-    )
-    hardware_options = "".join(
-        f'<option value="{h}">{h}</option>' for h in hardwares
-    )
+    backend_options = "".join(f'<option value="{b}">{b}</option>' for b in backends_sorted)
+    hardware_options = "".join(f'<option value="{h}">{h}</option>' for h in hardwares)
     quant_options = "".join(f'<option value="{q}">{q}</option>' for q in quants)
 
     # --- Latency chart datasets (Prefill=TTFT, Decode=TPOT) ---
@@ -171,73 +200,90 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
         batches = [r["batch_size"] for r in runs]
         ttfts = [r["ttft_ms"] for r in runs]
         tpots = [r["tpot_ms"] for r in runs]
-        latency_datasets.append(
-            {
-                "label": f"{backend} — TTFT (Prefill)",
-                "data": [{"x": b, "y": t} for b, t in zip(batches, ttfts)],
-                "borderColor": color,
-                "backgroundColor": color + "33",
-                "borderWidth": 2,
-                "pointRadius": 4,
-                "tension": 0.4,
-                "showLine": True,
-            }
-        )
-        latency_datasets.append(
-            {
-                "label": f"{backend} — TPOT (Decode)",
-                "data": [{"x": b, "y": t} for b, t in zip(batches, tpots)],
-                "borderColor": color,
-                "backgroundColor": color + "33",
-                "borderWidth": 2,
-                "pointRadius": 4,
-                "borderDash": [6, 4],
-                "tension": 0.4,
-                "showLine": True,
-            }
-        )
+        latency_datasets.append({
+            "label": f"{backend} — TTFT (Prefill)",
+            "data": [{"x": b, "y": t} for b, t in zip(batches, ttfts)],
+            "borderColor": color,
+            "backgroundColor": color + "33",
+            "borderWidth": 2,
+            "pointRadius": 4,
+            "tension": 0.4,
+            "showLine": True,
+        })
+        latency_datasets.append({
+            "label": f"{backend} — TPOT (Decode)",
+            "data": [{"x": b, "y": t} for b, t in zip(batches, tpots)],
+            "borderColor": color,
+            "backgroundColor": color + "33",
+            "borderWidth": 2,
+            "pointRadius": 4,
+            "borderDash": [6, 4],
+            "tension": 0.4,
+            "showLine": True,
+        })
 
     # --- Throughput chart datasets (Per-Seq vs System) ---
     throughput_datasets = []
     for idx, (backend, runs) in enumerate(by_backend.items()):
         color = colors[idx % len(colors)]
-        throughput_datasets.append(
-            {
-                "label": f"{backend} — Per-Seq tok/s",
-                "data": [
-                    {"x": r["batch_size"], "y": r["per_seq_tok_per_sec"]}
-                    for r in runs
-                ],
-                "borderColor": color,
-                "backgroundColor": color + "33",
-                "borderWidth": 2,
-                "pointRadius": 4,
-                "tension": 0.4,
-            }
-        )
-        throughput_datasets.append(
-            {
-                "label": f"{backend} — System tok/s",
-                "data": [
-                    {"x": r["batch_size"], "y": r["system_throughput_tok_per_sec"]}
-                    for r in runs
-                ],
-                "borderColor": color,
-                "backgroundColor": color + "66",
-                "borderWidth": 2,
-                "pointRadius": 4,
-                "borderDash": [6, 4],
-                "tension": 0.4,
-            }
-        )
+        throughput_datasets.append({
+            "label": f"{backend} — Per-Seq tok/s",
+            "data": [{"x": r["batch_size"], "y": r["per_seq_tok_per_sec"]} for r in runs],
+            "borderColor": color,
+            "backgroundColor": color + "33",
+            "borderWidth": 2,
+            "pointRadius": 4,
+            "tension": 0.4,
+        })
+        throughput_datasets.append({
+            "label": f"{backend} — System tok/s",
+            "data": [{"x": r["batch_size"], "y": r["system_throughput_tok_per_sec"]} for r in runs],
+            "borderColor": color,
+            "backgroundColor": color + "66",
+            "borderWidth": 2,
+            "pointRadius": 4,
+            "borderDash": [6, 4],
+            "tension": 0.4,
+        })
 
     # Serialize chart data as JS literals
     latency_js = json.dumps(latency_datasets)
     throughput_js = json.dumps(throughput_datasets)
     caption = generate_html_caption()
-
-    # Dry-run count for the CI toggle message
     dry_run_count = len(dry_run_results)
+
+    # Build dynamic column header HTML
+    if any_gpu:
+        gpu_cols_html = """
+                    <th class="gpu-col">GPU Stall %</th>
+                    <th class="gpu-col">Peak VRAM</th>
+                    <th class="gpu-col">KV Cache MB</th>"""
+        cpu_cols_html = """
+                    <th class="cpu-col">—</th>
+                    <th class="cpu-col">—</th>
+                    <th class="cpu-col">—</th>"""
+        gpu_cell_template = """
+            f"<td>{stall}</td>"
+            f"<td>{vram}</td>"
+            f"<td>{kv}</td>" """
+        cpu_cell_template = """
+            f"<td>—</td>"
+            f"<td>—</td>"
+            f"<td>—</td>" """
+    else:
+        gpu_cols_html = ""
+        cpu_cols_html = """
+                    <th class="cpu-col">CPU Util %</th>
+                    <th class="cpu-col">Prompt Eval tok/s</th>
+                    <th class="cpu-col">Decode tok/s</th>"""
+        gpu_cell_template = """
+            f"<td>—</td>"
+            f"<td>—</td>"
+            f"<td>—</td>" """
+        cpu_cell_template = """
+            f"<td>{cpu_util}</td>"
+            f"<td>{prompt_eval}</td>"
+            f"<td>{decode_tok}</td>" """
 
     html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -532,13 +578,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
                     <th>Batch</th><th>Input Len</th><th>Output Len</th>
                     <th>TTFT (ms)</th><th>TPOT (ms)</th><th>TTFT P50/P95/P99</th>
                     <th>TPOT P50/P95/P99</th><th>Per-Seq tok/s</th>
-                    <th>System tok/s</th>
-                    <th class="gpu-col">GPU Stall %</th>
-                    <th class="gpu-col">Peak VRAM</th>
-                    <th class="gpu-col">KV Cache MB</th>
-                    <th class="cpu-col">CPU Util %</th>
-                    <th class="cpu-col">Prompt Eval tok/s</th>
-                    <th class="cpu-col">Decode tok/s</th>
+                    <th>System tok/s</th>{gpu_cols_html}{cpu_cols_html}
                     <th>Peak RSS MB</th>
                 </tr>
             </thead>
@@ -573,12 +613,12 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             <p>Mean inter-token latency across all output tokens. Measures decode latency (memory-bandwidth-bound).</p>
 
             <h3>Per-Seq tok/s</h3>
-            <div class="formula">output_tokens / decode_duration_sec</div>
-            <p>Throughput for ONE sequence decoding. Drops as KV-cache grows (memory-bound).</p>
+            <div class="formula">1000.0 / TPOT_ms</div>
+            <p>Throughput for ONE sequence decoding, computed directly from TPOT.</p>
 
             <h3>System tok/s</h3>
-            <div class="formula">(batch_size × output_tokens) / decode_duration_sec</div>
-            <p>Total system throughput using the <strong>same decode window</strong>. At Batch = 1, System tok/s === Per-Seq tok/s.</p>
+            <div class="formula">Per-Seq tok/s × batch_size</div>
+            <p>Total system throughput. At Batch = 1, System tok/s === Per-Seq tok/s.</p>
 
             <h3>Percentiles (P50 / P95 / P99)</h3>
             <p>Computed across N=10 iterations per batch size. Shows tail latency behavior for production serving.</p>
@@ -587,7 +627,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             <p>2 discarded warmup requests (max_tokens=16) are sent before timing begins. Cold model weight loading from disk does not inflate Batch-1 TTFT.</p>
 
             <h3>CPU-Only Metrics</h3>
-            <p>On CPU-only hosts (no GPU detected), GPU Stall %, Peak VRAM, and KV Cache columns are hidden. Real Linux metrics are shown instead: Peak RSS MB, CPU Util %, Prompt Eval tok/s, Decode tok/s.</p>
+            <p>On CPU-only hosts (no GPU detected), GPU Stall %, Peak VRAM, and KV Cache columns are hidden entirely. Real Linux metrics are shown instead: Peak RSS MB, CPU Util %, Prompt Eval tok/s, Decode tok/s.</p>
         </div>
     </details>
 
@@ -604,20 +644,8 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
         if (ciMode) {{
             ciNotice.classList.add('show');
         }} else {{
-            // Hide dry-run rows by default
             const rows = document.querySelectorAll('#resultsTable tbody tr[data-backend="dry-run"]');
             rows.forEach(row => {{ row.style.display = 'none'; }});
-        }}
-
-        // Dynamic column hiding: hide GPU columns on CPU-only hardware
-        const hasGpu = {json.dumps(any_gpu)};
-        const gpuCols = document.querySelectorAll('.gpu-col');
-        const cpuCols = document.querySelectorAll('.cpu-col');
-
-        if (!hasGpu) {{
-            gpuCols.forEach(col => {{ col.style.display = 'none'; }});
-        }} else {{
-            cpuCols.forEach(col => {{ col.style.display = 'none'; }});
         }}
 
         // Table filtering
@@ -630,7 +658,6 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             const b = backendFilter.value;
             const h = hardwareFilter.value;
             const q = quantFilter.value;
-
             rows.forEach(row => {{
                 const show =
                     (!b || row.dataset.backend === b) &&

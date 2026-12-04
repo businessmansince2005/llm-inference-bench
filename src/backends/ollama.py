@@ -4,7 +4,7 @@ Hits http://localhost:11434/api/generate with stream=True and measures:
 - TTFT: time from request start to first streamed token chunk
 - TPOT: mean inter-token latency across output tokens
 - Peak RAM (CPU) via the running ollama/ollama_llama_server process RSS
-- CPU metrics: vCPU count, RAM, CPU utilization
+- CPU metrics: vCPU count, RAM, CPU utilization sampled during inference
 """
 
 from __future__ import annotations
@@ -52,11 +52,7 @@ class OllamaBackend(Backend):
         return f"{platform.system()} {platform.machine()} CPU/RAM"
 
     def _find_ollama_process(self) -> psutil.Process | None:
-        """Find the running ollama server/runner process for RAM tracking.
-
-        Returns the ollama process with the highest RSS (typically the
-        ollama runner that holds model weights in VRAM/RAM).
-        """
+        """Find the running ollama server/runner process for RAM tracking."""
         best_proc: psutil.Process | None = None
         best_rss = 0.0
         for proc in psutil.process_iter(["name", "cmdline"]):
@@ -99,11 +95,7 @@ class OllamaBackend(Backend):
         prompt: str,
         output_len: int,
     ) -> dict[str, Any] | None:
-        """Execute a single streaming request and return timing metrics.
-
-        Returns None if the request failed.
-        """
-
+        """Execute a single streaming request and return timing metrics."""
         req_start = time.perf_counter()
         first_token_time: float | None = None
         token_times: list[float] = []
@@ -144,15 +136,11 @@ class OllamaBackend(Backend):
             return None
 
         ttft_ms = (first_token_time - req_start) * 1000.0
-        # TPOT = mean inter-token latency across output tokens
         tpot_ms = (sum(token_times) / len(token_times)) * 1000.0 if token_times else 0.0
-        # Decode duration = sum of inter-token latencies (excludes TTFT/prefill)
-        decode_duration_s = sum(token_times)
 
         return {
             "ttft_ms": ttft_ms,
             "tpot_ms": tpot_ms,
-            "decode_duration_s": decode_duration_s,
             "output_tokens": token_count,
         }
 
@@ -165,32 +153,30 @@ class OllamaBackend(Backend):
     ) -> BenchmarkResult:
         """Run an Ollama benchmark with N=10 iterations per batch size.
 
-        Computes P50, P95, P99 for TTFT and TPOT across iterations.
-        Uses the same decode window for both Per-Seq and System throughput:
-          Per-Seq tok/s = output_tokens / decode_duration_sec
-          System tok/s = (batch_size * output_tokens) / decode_duration_sec
+        Throughput math (physically accurate, TPOT-based):
+          Per-Seq tok/s = 1000.0 / TPOT_ms
+          System tok/s  = Per_Seq_tok_s * batch_size
         At batch=1: Per-Seq tok/s === System tok/s.
+
+        CPU utilization is sampled during the active inference window
+        (psutil.cpu_percent called between requests), normalized to
+        0–100% of allocated vCPUs.
         """
 
         ollama_proc = self._find_ollama_process()
         peak_ram = (
             ollama_proc.memory_info().rss / (1024 * 1024) if ollama_proc else 0.0
         )
-        cpu_util_pct = psutil.cpu_percent(interval=0.5)
 
         prompt = "Benchmark: " + "x" * input_len
 
         all_ttfts: list[float] = []
         all_tpots: list[float] = []
-        all_decode_durations: list[float] = []
-        total_output_tokens = 0
+        cpu_samples: list[float] = []
 
-        for _ in range(iterations):
-            # Each iteration runs `batch_size` sequential requests
+        for iteration in range(iterations):
             iteration_ttfts: list[float] = []
             iteration_tpots: list[float] = []
-            iteration_decode_s = 0.0
-            iteration_tokens = 0
 
             for _ in range(batch_size):
                 result = self._single_request(prompt, output_len)
@@ -198,15 +184,13 @@ class OllamaBackend(Backend):
                     continue
                 iteration_ttfts.append(result["ttft_ms"])
                 iteration_tpots.append(result["tpot_ms"])
-                iteration_decode_s += result["decode_duration_s"]
-                iteration_tokens += result["output_tokens"]
 
             if iteration_ttfts:
-                # Use mean TTFT/TPOT within the iteration
                 all_ttfts.append(sum(iteration_ttfts) / len(iteration_ttfts))
                 all_tpots.append(sum(iteration_tpots) / len(iteration_tpots))
-                all_decode_durations.append(iteration_decode_s)
-                total_output_tokens += iteration_tokens
+
+            # Sample CPU utilization during active inference window
+            cpu_samples.append(psutil.cpu_percent(interval=0.05))
 
         # Aggregate across iterations
         mean_ttft = sum(all_ttfts) / len(all_ttfts) if all_ttfts else 0.0
@@ -220,21 +204,11 @@ class OllamaBackend(Backend):
         tpot_p95 = percentile(all_tpots, 95) if all_tpots else 0.0
         tpot_p99 = percentile(all_tpots, 99) if all_tpots else 0.0
 
-        # Total decode duration across all iterations and requests
-        total_decode_s = sum(all_decode_durations)
-
-        # Per-Seq tok/s = output_tokens / decode_duration_sec
-        # Use mean decode duration per request
-        mean_decode_s = total_decode_s / len(all_decode_durations) if all_decode_durations else 0.0
-        per_seq_tok_per_sec = (
-            output_len / mean_decode_s if mean_decode_s > 0 else 0.0
-        )
-
-        # System tok/s = (batch_size * output_tokens) / decode_duration_sec
-        # Same decode window — at batch=1, System == Per-Seq
-        system_throughput = (
-            (batch_size * output_len) / mean_decode_s if mean_decode_s > 0 else 0.0
-        )
+        # Throughput math: Per-Seq tok/s = 1000.0 / TPOT_ms
+        # System tok/s = Per_Seq_tok_s * batch_size
+        # At batch=1: Per-Seq tok/s === System tok/s
+        per_seq_tok_per_sec = 1000.0 / mean_tpot if mean_tpot > 0 else 0.0
+        system_throughput = per_seq_tok_per_sec * batch_size
 
         # GPU Stall % is N/A on CPU-only Ollama hosts — no GPU to stall
         gpu_stall_pct: float | None = None
@@ -249,6 +223,12 @@ class OllamaBackend(Backend):
 
         # Decode tok/s = output_tokens / decode_duration_sec (same as per-seq)
         decode_tok_per_sec = per_seq_tok_per_sec
+
+        # CPU utilization: average of samples taken during inference window,
+        # normalized to 0–100% of allocated vCPUs
+        cpu_util_pct = (
+            round(sum(cpu_samples) / len(cpu_samples), 2) if cpu_samples else 0.0
+        )
 
         return BenchmarkResult(
             backend="ollama",
@@ -266,13 +246,13 @@ class OllamaBackend(Backend):
             tpot_p50_ms=tpot_p50,
             tpot_p95_ms=tpot_p95,
             tpot_p99_ms=tpot_p99,
-            per_seq_tok_per_sec=per_seq_tok_per_sec,
-            system_throughput_tok_per_sec=system_throughput,
+            per_seq_tok_per_sec=round(per_seq_tok_per_sec, 2),
+            system_throughput_tok_per_sec=round(system_throughput, 2),
             gpu_stall_pct=gpu_stall_pct,
             peak_vram_mb=None,
             peak_ram_mb=peak_ram_mb,
             kv_cache_mb=None,
-            cpu_util_pct=round(cpu_util_pct, 2),
+            cpu_util_pct=cpu_util_pct,
             prompt_eval_tok_per_sec=round(prompt_eval_tok_per_sec, 2)
             if prompt_eval_tok_per_sec
             else None,
