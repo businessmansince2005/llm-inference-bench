@@ -5,7 +5,7 @@
 - GitHub repo: https://github.com/businessmansince2005/llm-inference-bench
 - GitHub Pages URL: https://businessmansince2005.github.io/llm-inference-bench/
 - Status: deployed
-- Last updated: 2026-12-04 (refactored with real Ollama backend, fixed throughput math, neutral caption, GitHub Pages deployed with .nojekyll + root index.html)
+- Last updated: 2026-12-04 (4 telemetry/math fixes applied: mandatory warmup max_tokens=16, decode-phase throughput math, ollama-process peak RAM, GPU Stall=None on CPU)
 
 ## Entry Points
 - Main: bench.py (--backend ollama | hf-cuda | --dry-run)
@@ -41,10 +41,12 @@
 4. Add more quantization options (Q4_K_M, Q8_0, FP16, INT8)
 
 ## Benchmarks / Metrics
-- Ollama llama3.2:3b (Q4_K_M), batch=1: TTFT=6254ms (cold), TPOT=131.9ms, PerSeq=7.6 tok/s, System=3.8 tok/s
-- Ollama llama3.2:3b (Q4_K_M), batch=4: TTFT=374.9ms (warm), TPOT=132.1ms, PerSeq=7.6 tok/s, System=29.1 tok/s
-- Ollama llama3.2:3b (Q4_K_M), batch=8: TTFT=396.8ms, TPOT=139.0ms, PerSeq=7.2 tok/s, System=55.4 tok/s
-- System throughput scales with batch (3.8 → 29.1 → 55.4 tok/s); per-seq stays ~7.6 tok/s (memory-bound decode)
+- Ollama llama3.2:3b (Q4_K_M), batch=1: TTFT=6199ms (warmup applied), TPOT=125.8ms, PerSeq=7.95 tok/s, System=8.12 tok/s, Peak RAM=2494 MB, GPU Stall=N/A
+- Ollama llama3.2:3b (Q4_K_M), batch=4: TTFT=396ms, TPOT=129.2ms, PerSeq=7.74 tok/s, System=31.63 tok/s, Peak RAM=2499 MB, GPU Stall=N/A
+- Ollama llama3.2:3b (Q4_K_M), batch=8: TTFT=377ms, TPOT=129.5ms, PerSeq=7.72 tok/s, System=63.13 tok/s, Peak RAM=2505 MB, GPU Stall=N/A
+- Per-Seq ≈ System at batch=1 (7.95 vs 8.12) — decode-phase math aligned
+- System throughput scales with batch (8.1 → 31.6 → 63.1 tok/s) for sequential Ollama execution
+- 4 telemetry fixes applied: mandatory warmup, decode-phase throughput, ollama-process RAM, GPU Stall=None on CPU
 
 ## Stale Flags
 - needs_rescan: false
