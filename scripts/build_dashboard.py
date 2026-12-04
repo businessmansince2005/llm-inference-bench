@@ -167,19 +167,13 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
                 f"<td>{stall}</td>"
                 f"<td>{vram}</td>"
                 f"<td>{kv}</td>"
-                f"<td>—</td>"
-                f"<td>—</td>"
-                f"<td>—</td>"
             )
-        else:
-            rows += (
-                f"<td>—</td>"
-                f"<td>—</td>"
-                f"<td>—</td>"
-                f"<td>{cpu_util}</td>"
-                f"<td>{prompt_eval}</td>"
-                f"<td>{decode_tok}</td>"
-            )
+        # CPU-only rows: no GPU columns at all — only CPU metrics
+        rows += (
+            f"<td>{cpu_util}</td>"
+            f"<td>{prompt_eval}</td>"
+            f"<td>{decode_tok}</td>"
+        )
 
         rows += f"<td>{ram}</td></tr>"
 
