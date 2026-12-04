@@ -6,16 +6,20 @@ Usage:
     # Ollama backend (local, works now)
     python bench.py --backend ollama --model llama3.2:3b --batches 1 4 8 --output results/ollama_llama32.json
 
+    # Context-length sweep (512 vs 2048 input, output 256)
+    python bench.py --backend ollama --model llama3.2:3b --batches 1 4 8 --input-len 2048 --output results/ollama_ctx2048.json
+
     # HF-CUDA backend (Colab T4 / GPU server)
     python bench.py --backend hf-cuda --model meta-llama/Llama-3.2-3B-Instruct --quantization FP16 --batches 1 4 8 --output results/hf_llama32.json
 
-    # Dry-run (CI smoke test)
+    # Dry-run (CI smoke test — hidden from default dashboard)
     python bench.py --dry-run --batches 1 4 8 --output results/dry_run.json
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -34,8 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--backend",
         choices=list(BACKEND_REGISTRY.keys()) + ["dry-run"],
-        default="dry-run",
-        help="Inference backend to use",
+        default="ollama",
+        help="Inference backend to use (default: ollama)",
     )
     parser.add_argument(
         "--dry-run",
@@ -72,6 +76,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output tokens to generate",
     )
     parser.add_argument(
+        "--iterations",
+        type=int,
+        default=10,
+        help="Number of iterations per batch size (default: 10)",
+    )
+    parser.add_argument(
         "--output",
         default="results/benchmark.json",
         help="Output JSON path",
@@ -80,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--warmup",
         action="store_true",
         default=True,
-        help="Run warmup before benchmarking",
+        help="Run 2 discarded warmup requests before timing",
     )
     return parser
 
@@ -115,10 +125,35 @@ def main() -> int:
     print(f"[info] Hardware: {backend.hardware}")
     print(f"[info] Batch sizes: {args.batches}")
     print(f"[info] Input len: {args.input_len}, Output len: {args.output_len}")
+    print(f"[info] Iterations per batch: {args.iterations}")
+    print(f"[info] Warmup: 2 discarded requests before timing")
+    print()
+
+    # Log metadata
+    metadata: dict[str, Any] = {
+        "backend": backend_name,
+        "model": args.model,
+        "quantization": args.quantization,
+        "hardware": backend.hardware,
+        "input_len": args.input_len,
+        "output_len": args.output_len,
+        "batches": args.batches,
+        "iterations": args.iterations,
+        "warmup_requests": 2 if args.warmup else 0,
+        "timestamp": time.time(),
+    }
+    if hasattr(backend, "_ollama_num_parallel"):
+        metadata["ollama_num_parallel"] = backend._ollama_num_parallel
+    if hasattr(backend, "_vcpu_count"):
+        metadata["vcpu_count"] = backend._vcpu_count
+    if hasattr(backend, "_ram_gb"):
+        metadata["ram_gb"] = round(backend._ram_gb, 2)
+
+    print(f"[info] Metadata: {json.dumps(metadata, indent=2)}")
     print()
 
     if args.warmup and backend_name != "dry-run":
-        print("[info] Running mandatory warmup (max_tokens=16)...")
+        print("[info] Running 2 discarded warmup requests (max_tokens=16)...")
         try:
             backend.warmup(input_len=args.input_len, output_len=16)
             print("[info] Warmup complete.")
@@ -135,13 +170,16 @@ def main() -> int:
                 batch_size=batch_size,
                 input_len=args.input_len,
                 output_len=args.output_len,
+                iterations=args.iterations,
             )
             results.append(result)
             print(
-                f"TTFT={result.ttft_ms:.1f}ms TPOT={result.tpot_ms:.1f}ms "
+                f"TTFT={result.ttft_ms:.1f}ms (P50={result.ttft_p50_ms:.1f}, "
+                f"P95={result.ttft_p95_ms:.1f}, P99={result.ttft_p99_ms:.1f}) "
+                f"TPOT={result.tpot_ms:.1f}ms "
                 f"PerSeq={result.per_seq_tok_per_sec:.1f}tok/s "
                 f"System={result.system_throughput_tok_per_sec:.1f}tok/s "
-                f"Stall={result.gpu_stall_pct if result.gpu_stall_pct is not None else 'N/A'}%"
+                f"CPU={result.cpu_util_pct}% RSS={result.peak_ram_mb}MB"
             )
         except Exception as exc:
             print(f"FAILED: {exc}")

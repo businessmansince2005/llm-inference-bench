@@ -1,8 +1,10 @@
 """Throughput math: per-sequence vs system throughput.
 
-Key distinction:
-- Per-Seq tok/s = 1000 / TPOT_ms  (throughput for ONE sequence decoding)
-- System Throughput (tok/s) = (batch_size * output_tokens) / total_decode_time_s
+Both metrics use the **same decode window** (decode_duration_sec) so that at
+Batch = 1, Per-Seq tok/s === System tok/s.
+
+- Per-Seq tok/s = output_tokens / decode_duration_sec
+- System tok/s = (batch_size * output_tokens) / decode_duration_sec
 
 As batch size grows, per-seq tok/s drops (KV-cache grows, memory-bound) while
 system throughput rises (more sequences in parallel). This is the core
@@ -12,20 +14,24 @@ trade-off production LLM serving systems manage.
 from __future__ import annotations
 
 
-def per_seq_tok_per_sec(tpot_ms: float) -> float:
-    """Throughput for a single sequence: 1000 / TPOT_ms."""
-    if tpot_ms <= 0:
+def per_seq_tok_per_sec(output_tokens: int, decode_duration_sec: float) -> float:
+    """Throughput for a single sequence: output_tokens / decode_duration_sec."""
+    if decode_duration_sec <= 0:
         return 0.0
-    return 1000.0 / tpot_ms
+    return output_tokens / decode_duration_sec
 
 
 def system_throughput_tok_per_sec(
-    batch_size: int, output_tokens: int, total_decode_time_s: float
+    batch_size: int, output_tokens: int, decode_duration_sec: float
 ) -> float:
-    """Total system throughput: (batch_size * output_tokens) / total_decode_time_s."""
-    if total_decode_time_s <= 0:
+    """Total system throughput using the same decode window.
+
+    (batch_size * output_tokens) / decode_duration_sec.
+    At batch_size == 1, this equals per_seq_tok_per_sec.
+    """
+    if decode_duration_sec <= 0:
         return 0.0
-    return (batch_size * output_tokens) / total_decode_time_s
+    return (batch_size * output_tokens) / decode_duration_sec
 
 
 def kv_cache_estimate_mb(
