@@ -9,6 +9,7 @@ Hits http://localhost:11434/api/generate with stream=True and measures:
 
 from __future__ import annotations
 
+import concurrent.futures
 import os
 import time
 from typing import Any
@@ -153,56 +154,67 @@ class OllamaBackend(Backend):
     ) -> BenchmarkResult:
         """Run an Ollama benchmark with N=10 iterations per batch size.
 
+        Each iteration sends batch_size requests CONCURRENTLY via
+        ThreadPoolExecutor so all requests hit Ollama simultaneously,
+        enabling honest measurement of vCPU saturation, prefill queueing
+        (TTFT P95/P99 cliff), and memory-bandwidth decode behavior under
+        concurrency.
+
         Throughput math (physically accurate, TPOT-based):
           Per-Seq tok/s = 1000.0 / TPOT_ms
           System tok/s  = Per_Seq_tok_s * batch_size
         At batch=1: Per-Seq tok/s === System tok/s.
 
         CPU utilization is sampled during the active inference window
-        (psutil.cpu_percent called between requests), normalized to
+        (psutil.cpu_percent called between iterations), normalized to
         0–100% of allocated vCPUs.
         """
 
         ollama_proc = self._find_ollama_process()
-        peak_ram = (
-            ollama_proc.memory_info().rss / (1024 * 1024) if ollama_proc else 0.0
-        )
-
         prompt = "Benchmark: " + "x" * input_len
 
         all_ttfts: list[float] = []
         all_tpots: list[float] = []
+        all_output_tokens: list[int] = []
         cpu_samples: list[float] = []
 
         for iteration in range(iterations):
-            iteration_ttfts: list[float] = []
-            iteration_tpots: list[float] = []
-
-            for _ in range(batch_size):
-                result = self._single_request(prompt, output_len)
-                if result is None:
-                    continue
-                iteration_ttfts.append(result["ttft_ms"])
-                iteration_tpots.append(result["tpot_ms"])
-
-            if iteration_ttfts:
-                all_ttfts.append(sum(iteration_ttfts) / len(iteration_ttfts))
-                all_tpots.append(sum(iteration_tpots) / len(iteration_tpots))
+            # Send batch_size requests CONCURRENTLY — all hit Ollama at once
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=batch_size
+            ) as executor:
+                futures = [
+                    executor.submit(self._single_request, prompt, output_len)
+                    for _ in range(batch_size)
+                ]
+                for future in concurrent.futures.as_completed(futures):
+                    result = future.result()
+                    if result is None:
+                        continue
+                    all_ttfts.append(result["ttft_ms"])
+                    all_tpots.append(result["tpot_ms"])
+                    all_output_tokens.append(result["output_tokens"])
 
             # Sample CPU utilization during active inference window
             cpu_samples.append(psutil.cpu_percent(interval=0.05))
 
-        # Aggregate across iterations
-        mean_ttft = sum(all_ttfts) / len(all_ttfts) if all_ttfts else 0.0
-        mean_tpot = sum(all_tpots) / len(all_tpots) if all_tpots else 0.0
+        if not all_ttfts:
+            raise RuntimeError(
+                f"No successful requests for batch_size={batch_size}"
+            )
 
-        # Percentiles across iterations
-        ttft_p50 = percentile(all_ttfts, 50) if all_ttfts else 0.0
-        ttft_p95 = percentile(all_ttfts, 95) if all_ttfts else 0.0
-        ttft_p99 = percentile(all_ttfts, 99) if all_ttfts else 0.0
-        tpot_p50 = percentile(all_tpots, 50) if all_tpots else 0.0
-        tpot_p95 = percentile(all_tpots, 95) if all_tpots else 0.0
-        tpot_p99 = percentile(all_tpots, 99) if all_tpots else 0.0
+        # Aggregate across ALL individual request measurements
+        mean_ttft = sum(all_ttfts) / len(all_ttfts)
+        mean_tpot = sum(all_tpots) / len(all_tpots)
+
+        # Percentiles across ALL individual request measurements
+        # (10 iterations * batch_size data points — statistically sound)
+        ttft_p50 = percentile(all_ttfts, 50)
+        ttft_p95 = percentile(all_ttfts, 95)
+        ttft_p99 = percentile(all_ttfts, 99)
+        tpot_p50 = percentile(all_tpots, 50)
+        tpot_p95 = percentile(all_tpots, 95)
+        tpot_p99 = percentile(all_tpots, 99)
 
         # Throughput math: Per-Seq tok/s = 1000.0 / TPOT_ms
         # System tok/s = Per_Seq_tok_s * batch_size
@@ -213,16 +225,29 @@ class OllamaBackend(Backend):
         # GPU Stall % is N/A on CPU-only Ollama hosts — no GPU to stall
         gpu_stall_pct: float | None = None
 
-        # Peak RAM via ollama server process
-        peak_ram_mb = round(peak_ram, 2) if peak_ram > 0 else None
+        # Peak RAM via ollama server process (sample after concurrent window)
+        peak_ram_mb = (
+            round(ollama_proc.memory_info().rss / (1024 * 1024), 2)
+            if ollama_proc
+            else None
+        )
 
         # Prompt eval tok/s = input_len / TTFT_sec
+        # (TTFT includes queueing under concurrency, so this reflects
+        #  effective prompt processing rate under load)
         prompt_eval_tok_per_sec = (
             input_len / (mean_ttft / 1000.0) if mean_ttft > 0 else None
         )
 
-        # Decode tok/s = output_tokens / decode_duration_sec (same as per-seq)
-        decode_tok_per_sec = per_seq_tok_per_sec
+        # Decode tok/s = mean output tokens / mean decode duration
+        mean_output_tokens = (
+            sum(all_output_tokens) / len(all_output_tokens)
+            if all_output_tokens
+            else output_len
+        )
+        decode_tok_per_sec = (
+            mean_output_tokens / (mean_tpot / 1000.0) if mean_tpot > 0 else 0.0
+        )
 
         # CPU utilization: average of samples taken during inference window,
         # normalized to 0–100% of allocated vCPUs
@@ -238,14 +263,14 @@ class OllamaBackend(Backend):
             batch_size=batch_size,
             input_len=input_len,
             output_len=output_len,
-            ttft_ms=mean_ttft,
-            tpot_ms=mean_tpot,
-            ttft_p50_ms=ttft_p50,
-            ttft_p95_ms=ttft_p95,
-            ttft_p99_ms=ttft_p99,
-            tpot_p50_ms=tpot_p50,
-            tpot_p95_ms=tpot_p95,
-            tpot_p99_ms=tpot_p99,
+            ttft_ms=round(mean_ttft, 2),
+            tpot_ms=round(mean_tpot, 2),
+            ttft_p50_ms=round(ttft_p50, 2),
+            ttft_p95_ms=round(ttft_p95, 2),
+            ttft_p99_ms=round(ttft_p99, 2),
+            tpot_p50_ms=round(tpot_p50, 2),
+            tpot_p95_ms=round(tpot_p95, 2),
+            tpot_p99_ms=round(tpot_p99, 2),
             per_seq_tok_per_sec=round(per_seq_tok_per_sec, 2),
             system_throughput_tok_per_sec=round(system_throughput, 2),
             gpu_stall_pct=gpu_stall_pct,

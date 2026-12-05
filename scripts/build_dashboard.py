@@ -622,6 +622,9 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
 
             <h3>CPU-Only Metrics</h3>
             <p>On CPU-only hosts (no GPU detected), GPU Stall %, Peak VRAM, and KV Cache columns are hidden entirely. Real Linux metrics are shown instead: Peak RSS MB, CPU Util %, Prompt Eval tok/s, Decode tok/s.</p>
+
+            <h3>Concurrency Cliff (Batch ≥ 16)</h3>
+            <p>On this ARM64 host (4 vCPUs, 23 GB RAM), Batch ≥ 16 triggers a prefill-queueing cliff: TTFT P95/P99 grow non-linearly as all vCPUs saturate and requests wait in Ollama's concurrency queue. System throughput plateaus (Per-Seq tok/s collapses under memory-bandwidth pressure), while Peak RSS rises monotonically as aggregate KV-cache allocations grow. This is the classic production serving trade-off: per-sequence latency degrades under concurrency even as nominal parallelism increases.</p>
         </div>
     </details>
 
@@ -683,7 +686,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
                         type: 'linear',
                         title: {{ display: true, text: 'Batch Size', color: '#8b8b93', font: {{ size: 12 }} }},
                         ticks: {{ color: '#8b8b93', font: {{ size: 10 }} }},
-                        min: 1, max: 8
+                        min: 1, max: 32
                     }},
                     y: {{
                         title: {{ display: true, text: 'Latency (ms)', color: '#8b8b93', font: {{ size: 12 }} }},
@@ -712,7 +715,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
                         type: 'linear',
                         title: {{ display: true, text: 'Batch Size', color: '#8b8b93', font: {{ size: 12 }} }},
                         ticks: {{ color: '#8b8b93', font: {{ size: 10 }} }},
-                        min: 1, max: 8
+                        min: 1, max: 32
                     }},
                     y: {{
                         title: {{ display: true, text: 'Tokens/sec', color: '#8b8b93', font: {{ size: 12 }} }},
