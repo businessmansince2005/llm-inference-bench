@@ -13,10 +13,12 @@ Features:
 from __future__ import annotations
 
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.report import generate_html_caption
 
 REPO_URL = "https://github.com/businessmansince2005/llm-inference-bench"
@@ -146,6 +148,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             f'<tr data-backend="{r["backend"]}" '
             f'data-hardware="{r.get("hardware", "")}" '
             f'data-quant="{r.get("quantization", "")}" '
+            f'data-batch="{r["batch_size"]}" '
             f'data-has-gpu="{str(is_gpu).lower()}">'
             f"<td>{r['backend']}</td>"
             f"<td>{r['model']}</td>"
@@ -181,10 +184,12 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
     backends_sorted = sorted(by_backend.keys())
     hardwares = sorted({r.get("hardware", "") for r in display_results if r.get("hardware")})
     quants = sorted({r.get("quantization", "") for r in display_results if r.get("quantization")})
+    batches = sorted({r["batch_size"] for r in display_results})
 
     backend_options = "".join(f'<option value="{b}">{b}</option>' for b in backends_sorted)
     hardware_options = "".join(f'<option value="{h}">{h}</option>' for h in hardwares)
     quant_options = "".join(f'<option value="{q}">{q}</option>' for q in quants)
+    batch_options = "".join(f'<option value="{b}">{b}</option>' for b in batches)
 
     # --- Latency chart datasets (Prefill=TTFT, Decode=TPOT) ---
     colors = ["#00d4aa", "#ffb300", "#ff4444", "#8b8b93", "#00a88c"]
@@ -378,6 +383,8 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
             margin-bottom: 32px;
         }}
 
+        .table-hint {{ display: none; }}
+
         table {{
             border-collapse: collapse;
             width: 100%;
@@ -526,13 +533,26 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
         @media (max-width: 900px) {{
             .charts {{ grid-template-columns: 1fr; }}
             body {{ padding: 12px; }}
+            .header {{ gap: 16px; align-items: flex-start; }}
+            .header h1 {{ font-size: 1.2rem; }}
+            .repo-link {{ white-space: nowrap; }}
+            .filter-group {{ width: 100%; justify-content: space-between; }}
+            .filter-group select {{ max-width: 68%; }}
+            .table-hint {{ display: block; color: var(--muted); font-size: .8rem; margin: -8px 0 10px; }}
+            .table-container {{ overflow: visible; }}
+            table, tbody, tr, td {{ display: block; width: 100%; }}
+            thead {{ display: none; }}
+            tr {{ background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin: 0 0 12px; padding: 6px 12px; }}
+            td {{ display: flex; justify-content: space-between; gap: 16px; border: 0; border-bottom: 1px solid var(--border); padding: 7px 0; text-align: right; }}
+            td:last-child {{ border-bottom: 0; }}
+            td::before {{ content: attr(data-label); color: var(--muted); text-align: left; flex: 0 0 45%; }}
         }}
     </style>
 </head>
 <body>
     <div class="header">
         <h1>LLM Inference Benchmark Results</h1>
-        <a href="{REPO_URL}" class="repo-link" target="_blank" rel="noopener noreferrer">🔗 View on GitHub</a>
+        <a href="{REPO_URL}" class="repo-link" target="_blank" rel="noopener noreferrer">View on GitHub</a>
     </div>
     <p class="caption">{caption}</p>
 
@@ -562,8 +582,16 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
                 {quant_options}
             </select>
         </div>
+        <div class="filter-group">
+            <label for="batchFilter">Batch:</label>
+            <select id="batchFilter">
+                <option value="">All</option>
+                {batch_options}
+            </select>
+        </div>
     </div>
 
+    <p class="table-hint">Benchmark run details</p>
     <div class="table-container">
         <table id="resultsTable">
             <thead>
@@ -649,17 +677,22 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
         const backendFilter = document.getElementById('backendFilter');
         const hardwareFilter = document.getElementById('hardwareFilter');
         const quantFilter = document.getElementById('quantFilter');
+        const batchFilter = document.getElementById('batchFilter');
         const rows = document.querySelectorAll('#resultsTable tbody tr');
+        const headings = [...document.querySelectorAll('#resultsTable thead th')].map(th => th.textContent.trim());
+        rows.forEach(row => [...row.cells].forEach((cell, index) => cell.dataset.label = headings[index]));
 
         function filterTable() {{
             const b = backendFilter.value;
             const h = hardwareFilter.value;
             const q = quantFilter.value;
+            const batch = batchFilter.value;
             rows.forEach(row => {{
                 const show =
                     (!b || row.dataset.backend === b) &&
                     (!h || row.dataset.hardware === h) &&
-                    (!q || row.dataset.quant === q);
+                    (!q || row.dataset.quant === q) &&
+                    (!batch || row.dataset.batch === batch);
                 row.style.display = show ? '' : 'none';
             }});
         }}
@@ -667,6 +700,7 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
         backendFilter.addEventListener('change', filterTable);
         hardwareFilter.addEventListener('change', filterTable);
         quantFilter.addEventListener('change', filterTable);
+        batchFilter.addEventListener('change', filterTable);
 
         // Latency chart: Prefill (TTFT) vs Decode (TPOT) by batch size
         const latencyCtx = document.getElementById('chartLatency').getContext('2d');
@@ -731,3 +765,13 @@ def build_dashboard(input_dir: Path, output_dir: Path) -> None:
 
     (output_dir / "index.html").write_text(html, encoding="utf-8")
     print(f"Dashboard written to {output_dir / 'index.html'} with {len(display_results)} results (dry-run hidden, ci flag available)")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Build the static benchmark dashboard")
+    parser.add_argument("--input", type=Path, default=Path("results"))
+    parser.add_argument("--output", type=Path, default=Path("dashboard"))
+    args = parser.parse_args()
+    build_dashboard(args.input, args.output)

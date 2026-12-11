@@ -9,11 +9,11 @@ from src.metrics import per_seq_tok_per_sec, system_throughput_tok_per_sec, kv_c
 
 
 def test_per_seq_tok_per_sec() -> None:
-    """Per-seq throughput = 1000 / TPOT_ms."""
-    assert per_seq_tok_per_sec(20.0) == 50.0
-    assert per_seq_tok_per_sec(10.0) == 100.0
-    assert per_seq_tok_per_sec(0.0) == 0.0
-    assert per_seq_tok_per_sec(-5.0) == 0.0
+    """Per-seq throughput uses output tokens and the shared decode window."""
+    assert per_seq_tok_per_sec(256, 5.12) == 50.0
+    assert per_seq_tok_per_sec(256, 2.56) == 100.0
+    assert per_seq_tok_per_sec(256, 0.0) == 0.0
+    assert per_seq_tok_per_sec(256, -5.0) == 0.0
 
 
 def test_system_throughput() -> None:
@@ -34,9 +34,9 @@ def test_system_throughput_scales_with_batch() -> None:
 
 
 def test_per_seq_drops_with_higher_tpot() -> None:
-    """Per-seq throughput drops as TPOT increases (KV-cache memory-bound)."""
-    low_tpot = per_seq_tok_per_sec(10.0)   # 100 tok/s
-    high_tpot = per_seq_tok_per_sec(40.0)  # 25 tok/s
+    """Per-seq throughput drops as the decode window grows."""
+    low_tpot = per_seq_tok_per_sec(100, 1.0)   # 100 tok/s
+    high_tpot = per_seq_tok_per_sec(100, 4.0)  # 25 tok/s
     assert high_tpot < low_tpot, "Per-seq throughput should drop as TPOT rises"
 
 
